@@ -1,0 +1,305 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import QRCode from "qrcode";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/page-header";
+import { ArrowLeft, Download, Upload, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { fmtDate, fmtDateTime, currency, addDays, todayISO } from "@/lib/format";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+
+export const Route = createFileRoute("/_authenticated/members/$id")({
+  head: () => ({ meta: [{ title: "Member — VOLT" }] }),
+  component: MemberDetail,
+});
+
+function MemberDetail() {
+  const { id } = Route.useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [editing, setEditing] = useState(false);
+
+  const { data: member } = useQuery({
+    queryKey: ["member", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("members").select("*, trainers(id, full_name)").eq("id", id).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const { data: memberships = [] } = useQuery({
+    queryKey: ["member-memberships", id],
+    queryFn: async () => {
+      const { data } = await supabase.from("memberships").select("*, membership_plans(name, duration_days)").eq("member_id", id).order("created_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  const { data: attendance = [] } = useQuery({
+    queryKey: ["member-attendance", id],
+    queryFn: async () => {
+      const { data } = await supabase.from("attendance").select("*").eq("member_id", id).order("check_in", { ascending: false }).limit(50);
+      return data ?? [];
+    },
+  });
+
+  const { data: payments = [] } = useQuery({
+    queryKey: ["member-payments", id],
+    queryFn: async () => {
+      const { data } = await supabase.from("payments").select("*").eq("member_id", id).order("paid_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  const { data: plans = [] } = useQuery({
+    queryKey: ["plans-active"],
+    queryFn: async () => {
+      const { data } = await supabase.from("membership_plans").select("*").eq("active", true);
+      return data ?? [];
+    },
+  });
+
+  useEffect(() => {
+    if (member && canvasRef.current) {
+      QRCode.toCanvas(canvasRef.current, member.qr_token, { width: 200, color: { dark: "#E50914", light: "#0a0a0a" } });
+    }
+  }, [member]);
+
+  const [edit, setEdit] = useState({ full_name: "", email: "", phone: "", address: "", notes: "", active: true, trainer_id: "" });
+  useEffect(() => {
+    if (member) setEdit({
+      full_name: member.full_name, email: member.email ?? "", phone: member.phone ?? "",
+      address: member.address ?? "", notes: member.notes ?? "", active: member.active,
+      trainer_id: member.trainer_id ?? "",
+    });
+  }, [member]);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("members").update({
+        ...edit,
+        trainer_id: edit.trainer_id || null,
+      }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Saved"); setEditing(false); qc.invalidateQueries({ queryKey: ["member", id] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const del = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("members").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Deleted"); navigate({ to: "/members" }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const uploadPhoto = async (file: File) => {
+    const path = `${id}/${Date.now()}-${file.name}`;
+    const { error } = await supabase.storage.from("member-photos").upload(path, file, { upsert: true });
+    if (error) return toast.error(error.message);
+    const { data } = await supabase.storage.from("member-photos").createSignedUrl(path, 60 * 60 * 24 * 365);
+    await supabase.from("members").update({ photo_url: data?.signedUrl }).eq("id", id);
+    toast.success("Photo updated");
+    qc.invalidateQueries({ queryKey: ["member", id] });
+  };
+
+  const [newMembership, setNewMembership] = useState({ plan_id: "", start_date: todayISO() });
+
+  const addMembership = useMutation({
+    mutationFn: async () => {
+      const plan = plans.find((p) => p.id === newMembership.plan_id);
+      if (!plan) throw new Error("Pick a plan");
+      const end = addDays(newMembership.start_date, plan.duration_days);
+      const { data: ms, error } = await supabase.from("memberships").insert({
+        member_id: id, plan_id: plan.id, start_date: newMembership.start_date,
+        end_date: end, status: "active", price_paid: plan.price, frozen_days: 0,
+      }).select().single();
+      if (error) throw error;
+      await supabase.from("payments").insert({
+        member_id: id, membership_id: ms.id, amount: plan.price, method: "cash",
+        description: `${plan.name} membership`, paid_at: new Date().toISOString(),
+      });
+    },
+    onSuccess: () => {
+      toast.success("Membership created");
+      qc.invalidateQueries({ queryKey: ["member-memberships", id] });
+      qc.invalidateQueries({ queryKey: ["member-payments", id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const freeze = useMutation({
+    mutationFn: async (m: { id: string; status: string; frozen_at: string | null }) => {
+      if (m.status === "frozen") {
+        const days = m.frozen_at ? Math.max(0, Math.floor((Date.now() - new Date(m.frozen_at).getTime()) / 86400000)) : 0;
+        const { data: cur } = await supabase.from("memberships").select("end_date, frozen_days").eq("id", m.id).single();
+        const newEnd = cur ? addDays(cur.end_date, days) : todayISO();
+        await supabase.from("memberships").update({
+          status: "active", frozen_at: null, end_date: newEnd,
+          frozen_days: (cur?.frozen_days ?? 0) + days,
+        }).eq("id", m.id);
+      } else {
+        await supabase.from("memberships").update({ status: "frozen", frozen_at: new Date().toISOString() }).eq("id", m.id);
+      }
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["member-memberships", id] }),
+  });
+
+  const downloadQR = () => {
+    if (!canvasRef.current) return;
+    const link = document.createElement("a");
+    link.download = `${member?.member_code}-qr.png`;
+    link.href = canvasRef.current.toDataURL();
+    link.click();
+  };
+
+  if (!member) return <div className="p-6">Loading…</div>;
+
+  return (
+    <div>
+      <PageHeader
+        title={member.full_name}
+        description={member.member_code}
+        actions={
+          <>
+            <Link to="/members"><Button variant="outline"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button></Link>
+            <Button variant="outline" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</Button>
+            <Button variant="destructive" onClick={() => confirm("Delete this member?") && del.mutate()}>
+              <Trash2 className="w-4 h-4" />
+            </Button>
+          </>
+        }
+      />
+      <div className="grid md:grid-cols-3 gap-6">
+        <Card className="p-5">
+          <div className="flex flex-col items-center">
+            {member.photo_url ? (
+              <img src={member.photo_url} alt="" className="w-32 h-32 rounded-full object-cover mb-3 border-4 border-primary/30" />
+            ) : (
+              <div className="w-32 h-32 rounded-full bg-muted flex items-center justify-center mb-3 text-3xl font-bold">
+                {member.full_name.charAt(0)}
+              </div>
+            )}
+            <input type="file" accept="image/*" ref={fileRef} className="hidden" onChange={(e) => e.target.files?.[0] && uploadPhoto(e.target.files[0])} />
+            <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <Upload className="w-3 h-3 mr-1" /> Upload photo
+            </Button>
+            <div className="mt-4 text-center">
+              <canvas ref={canvasRef} className="mx-auto rounded" />
+              <Button size="sm" variant="ghost" onClick={downloadQR}><Download className="w-3 h-3 mr-1" /> Download QR</Button>
+            </div>
+          </div>
+        </Card>
+        <Card className="p-5 md:col-span-2">
+          <div className="font-semibold mb-4">Profile</div>
+          {editing ? (
+            <div className="space-y-3">
+              <div><Label>Full name</Label><Input value={edit.full_name} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Email</Label><Input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
+                <div><Label>Phone</Label><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
+              </div>
+              <div><Label>Address</Label><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></div>
+              <div><Label>Notes</Label><Textarea value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
+              <div><Label>Active</Label>
+                <Select value={edit.active ? "1" : "0"} onValueChange={(v) => setEdit({ ...edit, active: v === "1" })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="1">Active</SelectItem><SelectItem value="0">Inactive</SelectItem></SelectContent>
+                </Select>
+              </div>
+              <Button className="volt-glow" onClick={() => save.mutate()} disabled={save.isPending}>Save</Button>
+            </div>
+          ) : (
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              <div><dt className="text-muted-foreground">Email</dt><dd>{member.email ?? "—"}</dd></div>
+              <div><dt className="text-muted-foreground">Phone</dt><dd>{member.phone ?? "—"}</dd></div>
+              <div><dt className="text-muted-foreground">Gender</dt><dd>{member.gender ?? "—"}</dd></div>
+              <div><dt className="text-muted-foreground">DOB</dt><dd>{fmtDate(member.date_of_birth)}</dd></div>
+              <div className="col-span-2"><dt className="text-muted-foreground">Address</dt><dd>{member.address ?? "—"}</dd></div>
+              <div className="col-span-2"><dt className="text-muted-foreground">Notes</dt><dd>{member.notes ?? "—"}</dd></div>
+            </dl>
+          )}
+        </Card>
+      </div>
+
+      <Card className="p-5 mt-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="font-semibold">Memberships</div>
+        </div>
+        <div className="flex flex-wrap gap-3 mb-4">
+          <Select value={newMembership.plan_id} onValueChange={(v) => setNewMembership({ ...newMembership, plan_id: v })}>
+            <SelectTrigger className="w-56"><SelectValue placeholder="Choose plan" /></SelectTrigger>
+            <SelectContent>
+              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} — {currency(p.price)} ({p.duration_days}d)</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Input type="date" className="w-44" value={newMembership.start_date} onChange={(e) => setNewMembership({ ...newMembership, start_date: e.target.value })} />
+          <Button onClick={() => addMembership.mutate()} className="volt-glow" disabled={addMembership.isPending}>Add / Renew</Button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-muted-foreground"><tr><th className="p-2">Plan</th><th className="p-2">Start</th><th className="p-2">End</th><th className="p-2">Status</th><th className="p-2">Paid</th><th></th></tr></thead>
+            <tbody>
+              {memberships.map((m) => (
+                <tr key={m.id} className="border-t border-border">
+                  <td className="p-2">{(m.membership_plans as unknown as { name: string } | null)?.name}</td>
+                  <td className="p-2">{fmtDate(m.start_date)}</td>
+                  <td className="p-2">{fmtDate(m.end_date)}</td>
+                  <td className="p-2"><Badge variant={m.status === "active" ? "default" : "secondary"}>{m.status}</Badge></td>
+                  <td className="p-2">{currency(m.price_paid)}</td>
+                  <td className="p-2 text-right">
+                    <Button size="sm" variant="outline" onClick={() => freeze.mutate({ id: m.id, status: m.status, frozen_at: m.frozen_at })}>
+                      {m.status === "frozen" ? "Unfreeze" : "Freeze"}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="grid md:grid-cols-2 gap-6 mt-6">
+        <Card className="p-5">
+          <div className="font-semibold mb-4">Attendance History</div>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {attendance.length === 0 && <div className="text-muted-foreground text-sm">No check-ins yet</div>}
+            {attendance.map((a) => (
+              <div key={a.id} className="flex items-center justify-between text-sm py-2 border-b border-border">
+                <span>{fmtDateTime(a.check_in)}</span>
+                <Badge variant="outline">{a.method}</Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card className="p-5">
+          <div className="font-semibold mb-4">Payments</div>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {payments.length === 0 && <div className="text-muted-foreground text-sm">No payments</div>}
+            {payments.map((p) => (
+              <div key={p.id} className="flex items-center justify-between text-sm py-2 border-b border-border">
+                <div>
+                  <div>{p.description ?? "Payment"}</div>
+                  <div className="text-xs text-muted-foreground">{fmtDateTime(p.paid_at)} · {p.receipt_number}</div>
+                </div>
+                <div className="font-semibold text-primary">{currency(p.amount)}</div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

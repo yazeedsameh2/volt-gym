@@ -1,0 +1,15 @@
+{
+  "name": "VOLT — Gym Management ERP",
+  "short_name": "VOLT",
+  "description": "Premium gym management ERP: members, memberships, QR attendance, payments, inventory and reports.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#100708",
+  "theme_color": "#E50914",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
