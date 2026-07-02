@@ -390,9 +390,17 @@ function MembersList() {
                       <Badge className={`border ${statusToneClass[info.tone]}`} variant="outline">{info.label}</Badge>
                     </td>
                     <td className="p-3 text-right">
-                      <Link to="/members/$id" params={{ id: m.id }}>
-                        <Button size="sm" variant="ghost"><Eye className="w-4 h-4" /></Button>
-                      </Link>
+                      <div className="flex items-center justify-end gap-1">
+                        <Link to="/members/$id" params={{ id: m.id }}>
+                          <Button size="sm" variant="ghost" title="View"><Eye className="w-4 h-4" /></Button>
+                        </Link>
+                        <Button size="sm" variant="ghost" title="Edit" onClick={() => openEdit(m)}>
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                        <Button size="sm" variant="ghost" title="Delete" onClick={() => setDeleteRow(m)} className="text-destructive hover:text-destructive">
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -401,6 +409,91 @@ function MembersList() {
           </table>
         </div>
       </Card>
+
+      {/* Edit Member dialog */}
+      <Dialog open={!!editRow} onOpenChange={(o) => !o && setEditRow(null)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit Member</DialogTitle>
+            <DialogDescription>Update the member's personal details. Membership history is managed separately.</DialogDescription>
+          </DialogHeader>
+          {editRow && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-4">
+                {editRow.photo_url ? (
+                  <img src={editRow.photo_url} alt="" className="w-16 h-16 rounded-full object-cover border border-primary/30" />
+                ) : (
+                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center font-bold text-xl">{editRow.full_name.charAt(0)}</div>
+                )}
+                <div>
+                  <Label className="mb-1 block">Member Photo</Label>
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => e.target.files?.[0] && editUploadPhoto(e.target.files[0])}
+                  />
+                </div>
+              </div>
+              <div><Label>Full Name *</Label><Input value={editForm.full_name} onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Phone</Label><Input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></div>
+                <div><Label>Date of Birth</Label><Input type="date" value={editForm.date_of_birth} onChange={(e) => setEditForm({ ...editForm, date_of_birth: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Gender</Label>
+                  <Select value={editForm.gender} onValueChange={(v) => setEditForm({ ...editForm, gender: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div><Label>Emergency Contact</Label><Input placeholder="Name / phone" value={editForm.emergency_contact} onChange={(e) => setEditForm({ ...editForm, emergency_contact: e.target.value })} /></div>
+              </div>
+              <div><Label>Address</Label><Input value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} /></div>
+              <div><Label>Notes</Label><Textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} /></div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditRow(null)} disabled={editSave.isPending}>Cancel</Button>
+            <Button
+              className="volt-glow"
+              disabled={!editForm.full_name || editSave.isPending}
+              onClick={() => editSave.mutate()}
+            >
+              {editSave.isPending ? "Saving…" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Member confirmation */}
+      <AlertDialog open={!!deleteRow} onOpenChange={(o) => !o && setDeleteRow(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete this member?
+              {deleteRow ? ` (${deleteRow.full_name})` : ""} This will also remove their
+              attendance records, payments, membership history and profile photo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMember.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMember.isPending}
+              onClick={(e) => { e.preventDefault(); deleteMember.mutate(); }}
+            >
+              {deleteMember.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
