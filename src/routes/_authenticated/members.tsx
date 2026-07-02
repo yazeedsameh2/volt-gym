@@ -168,6 +168,77 @@ function MembersList() {
 
   const canSubmit = !!form.full_name && !!form.plan_id && !create.isPending;
 
+  // Edit member dialog state
+  const [editRow, setEditRow] = useState<Member | null>(null);
+  const [editForm, setEditForm] = useState<MemberEditInput>({
+    full_name: "", phone: "", address: "", date_of_birth: "", gender: "",
+    emergency_contact: "", notes: "",
+  });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const openEdit = (m: Member) => {
+    setEditRow(m);
+    setEditForm({
+      full_name: m.full_name,
+      phone: m.phone ?? "",
+      address: (m as unknown as { address: string | null }).address ?? "",
+      date_of_birth: (m as unknown as { date_of_birth: string | null }).date_of_birth ?? "",
+      gender: (m as unknown as { gender: string | null }).gender ?? "",
+      emergency_contact: (m as unknown as { emergency_contact: string | null }).emergency_contact ?? "",
+      notes: (m as unknown as { notes: string | null }).notes ?? "",
+    });
+  };
+
+  const editSave = useMutation({
+    mutationFn: async () => {
+      if (!editRow) throw new Error("No member selected");
+      await updateMemberProfile(editRow.id, editForm);
+    },
+    onSuccess: () => {
+      toast.success("Member updated");
+      setEditRow(null);
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["member"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const editUploadPhoto = async (file: File) => {
+    if (!editRow) return;
+    setUploadingPhoto(true);
+    try {
+      const path = `${editRow.id}/${Date.now()}-${file.name}`;
+      const { error } = await supabase.storage.from("member-photos").upload(path, file, { upsert: true });
+      if (error) throw error;
+      const { data } = await supabase.storage.from("member-photos").createSignedUrl(path, 60 * 60 * 24 * 365);
+      const { error: updErr } = await supabase.from("members").update({ photo_url: data?.signedUrl }).eq("id", editRow.id);
+      if (updErr) throw updErr;
+      toast.success("Photo updated");
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["member", editRow.id] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  // Delete confirmation state
+  const [deleteRow, setDeleteRow] = useState<Member | null>(null);
+  const deleteMember = useMutation({
+    mutationFn: async () => {
+      if (!deleteRow) throw new Error("No member selected");
+      await deleteMemberWithAssets(deleteRow.id);
+    },
+    onSuccess: () => {
+      toast.success("Member deleted");
+      setDeleteRow(null);
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   return (
     <div>
       <PageHeader
