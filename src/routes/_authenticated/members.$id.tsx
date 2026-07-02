@@ -116,7 +116,24 @@ function MemberDetail() {
     qc.invalidateQueries({ queryKey: ["member", id] });
   };
 
+  const [renewOpen, setRenewOpen] = useState(false);
   const [newMembership, setNewMembership] = useState({ plan_id: "", start_date: todayISO() });
+  const renewPlan = plans.find((p) => p.id === newMembership.plan_id);
+
+  const current = useMemo(() => memberships[0] ?? null, [memberships]);
+  const currentInfo = getMembershipStatus(current?.end_date, current?.status);
+  const currentPlan = current?.membership_plans as { name: string; duration_days: number } | null;
+  const currentDur = currentPlan?.duration_days ?? 0;
+  const currentPct = currentDur > 0 ? Math.max(0, Math.min(100, Math.round((currentInfo.daysLeft / currentDur) * 100))) : 0;
+  const barColor = currentInfo.tone === "green" ? "bg-emerald-500" : currentInfo.tone === "orange" ? "bg-amber-500" : "bg-red-500";
+
+  // If member has an active membership, the new one starts the day after it ends (never overwrite)
+  const suggestedStart = current && !currentInfo.expired ? addDays(current.end_date, 1) : todayISO();
+  useEffect(() => {
+    if (renewOpen) setNewMembership((s) => ({ ...s, start_date: suggestedStart }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renewOpen]);
+  const renewEnd = renewPlan ? addDays(newMembership.start_date, renewPlan.duration_days) : "";
 
   const addMembership = useMutation({
     mutationFn: async () => {
@@ -130,13 +147,16 @@ function MemberDetail() {
       if (error) throw error;
       await supabase.from("payments").insert({
         member_id: id, membership_id: ms.id, amount: plan.price, method: "cash",
-        description: `${plan.name} membership`, paid_at: new Date().toISOString(),
+        description: `${plan.name} membership renewal`, paid_at: new Date().toISOString(),
       });
     },
     onSuccess: () => {
-      toast.success("Membership created");
+      toast.success("Membership renewed");
+      setRenewOpen(false);
+      setNewMembership({ plan_id: "", start_date: todayISO() });
       qc.invalidateQueries({ queryKey: ["member-memberships", id] });
       qc.invalidateQueries({ queryKey: ["member-payments", id] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
