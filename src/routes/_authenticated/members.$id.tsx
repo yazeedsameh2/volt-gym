@@ -263,20 +263,33 @@ function MemberDetail() {
           <div className="font-semibold mb-4">Profile</div>
           {editing ? (
             <div className="space-y-3">
-              <div><Label>Full name</Label><Input value={edit.full_name} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></div>
+              <div><Label>Full name *</Label><Input value={edit.full_name} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></div>
               <div className="grid grid-cols-2 gap-3">
-                <div><Label>Email</Label><Input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
                 <div><Label>Phone</Label><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
+                <div><Label>Date of Birth</Label><Input type="date" value={edit.date_of_birth} onChange={(e) => setEdit({ ...edit, date_of_birth: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Gender</Label>
+                  <Select value={edit.gender} onValueChange={(v) => setEdit({ ...edit, gender: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div><Label>Emergency Contact</Label><Input value={edit.emergency_contact} onChange={(e) => setEdit({ ...edit, emergency_contact: e.target.value })} placeholder="Name / phone" /></div>
               </div>
               <div><Label>Address</Label><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></div>
               <div><Label>Notes</Label><Textarea value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
-              <div><Label>Active</Label>
-                <Select value={edit.active ? "1" : "0"} onValueChange={(v) => setEdit({ ...edit, active: v === "1" })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="1">Active</SelectItem><SelectItem value="0">Inactive</SelectItem></SelectContent>
-                </Select>
+              <div className="flex gap-2">
+                <Button className="volt-glow" onClick={() => save.mutate()} disabled={save.isPending || !edit.full_name}>
+                  {save.isPending ? "Saving…" : "Save changes"}
+                </Button>
+                <Button variant="outline" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</Button>
               </div>
-              <Button className="volt-glow" onClick={() => save.mutate()} disabled={save.isPending}>Save</Button>
             </div>
           ) : (
             <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -284,6 +297,7 @@ function MemberDetail() {
               <div><dt className="text-muted-foreground">Phone</dt><dd>{member.phone ?? "—"}</dd></div>
               <div><dt className="text-muted-foreground">Gender</dt><dd>{member.gender ?? "—"}</dd></div>
               <div><dt className="text-muted-foreground">DOB</dt><dd>{fmtDate(member.date_of_birth)}</dd></div>
+              <div className="col-span-2"><dt className="text-muted-foreground">Emergency Contact</dt><dd>{(member as { emergency_contact?: string | null }).emergency_contact ?? "—"}</dd></div>
               <div className="col-span-2"><dt className="text-muted-foreground">Address</dt><dd>{member.address ?? "—"}</dd></div>
               <div className="col-span-2"><dt className="text-muted-foreground">Notes</dt><dd>{member.notes ?? "—"}</dd></div>
             </dl>
