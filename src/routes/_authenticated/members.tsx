@@ -12,10 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PageHeader } from "@/components/page-header";
-import { Plus, Search, Eye, Zap } from "lucide-react";
+import { Plus, Search, Eye, Zap, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { addDays, fmtDate, getMembershipStatus, statusToneClass, todayISO } from "@/lib/format";
+import { deleteMemberWithAssets, updateMemberProfile, type MemberEditInput } from "@/lib/member-actions";
 
 export const Route = createFileRoute("/_authenticated/members")({
   head: () => ({ meta: [{ title: "Members — VOLT" }] }),
