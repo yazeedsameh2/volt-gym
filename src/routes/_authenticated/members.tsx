@@ -12,10 +12,15 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PageHeader } from "@/components/page-header";
-import { Plus, Search, Eye, Zap } from "lucide-react";
+import { Plus, Search, Eye, Zap, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { addDays, fmtDate, getMembershipStatus, statusToneClass, todayISO } from "@/lib/format";
+import { deleteMemberWithAssets, updateMemberProfile, type MemberEditInput } from "@/lib/member-actions";
 
 export const Route = createFileRoute("/_authenticated/members")({
   head: () => ({ meta: [{ title: "Members — VOLT" }] }),
@@ -162,6 +167,77 @@ function MembersList() {
   });
 
   const canSubmit = !!form.full_name && !!form.plan_id && !create.isPending;
+
+  // Edit member dialog state
+  const [editRow, setEditRow] = useState<Member | null>(null);
+  const [editForm, setEditForm] = useState<MemberEditInput>({
+    full_name: "", phone: "", address: "", date_of_birth: "", gender: "",
+    emergency_contact: "", notes: "",
+  });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  const openEdit = (m: Member) => {
+    setEditRow(m);
+    setEditForm({
+      full_name: m.full_name,
+      phone: m.phone ?? "",
+      address: (m as unknown as { address: string | null }).address ?? "",
+      date_of_birth: (m as unknown as { date_of_birth: string | null }).date_of_birth ?? "",
+      gender: (m as unknown as { gender: string | null }).gender ?? "",
+      emergency_contact: (m as unknown as { emergency_contact: string | null }).emergency_contact ?? "",
+      notes: (m as unknown as { notes: string | null }).notes ?? "",
+    });
+  };
+
+  const editSave = useMutation({
+    mutationFn: async () => {
+      if (!editRow) throw new Error("No member selected");
+      await updateMemberProfile(editRow.id, editForm);
+    },
+    onSuccess: () => {
+      toast.success("Member updated");
+      setEditRow(null);
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["member"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const editUploadPhoto = async (file: File) => {
+    if (!editRow) return;
+    setUploadingPhoto(true);
+    try {
+      const path = `${editRow.id}/${Date.now()}-${file.name}`;
+      const { error } = await supabase.storage.from("member-photos").upload(path, file, { upsert: true });
+      if (error) throw error;
+      const { data } = await supabase.storage.from("member-photos").createSignedUrl(path, 60 * 60 * 24 * 365);
+      const { error: updErr } = await supabase.from("members").update({ photo_url: data?.signedUrl }).eq("id", editRow.id);
+      if (updErr) throw updErr;
+      toast.success("Photo updated");
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["member", editRow.id] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  // Delete confirmation state
+  const [deleteRow, setDeleteRow] = useState<Member | null>(null);
+  const deleteMember = useMutation({
+    mutationFn: async () => {
+      if (!deleteRow) throw new Error("No member selected");
+      await deleteMemberWithAssets(deleteRow.id);
+    },
+    onSuccess: () => {
+      toast.success("Member deleted");
+      setDeleteRow(null);
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   return (
     <div>
@@ -314,9 +390,17 @@ function MembersList() {
                       <Badge className={`border ${statusToneClass[info.tone]}`} variant="outline">{info.label}</Badge>
                     </td>
                     <td className="p-3 text-right">
-                      <Link to="/members/$id" params={{ id: m.id }}>
-                        <Button size="sm" variant="ghost"><Eye className="w-4 h-4" /></Button>
-                      </Link>
+                      <div className="flex items-center justify-end gap-1">
+                        <Link to="/members/$id" params={{ id: m.id }}>
+                          <Button size="sm" variant="ghost" title="View"><Eye className="w-4 h-4" /></Button>
+                        </Link>
+                        <Button size="sm" variant="ghost" title="Edit" onClick={() => openEdit(m)}>
+                          <Pencil className="w-4 h-4" />
+                        </Button>
+                        <Button size="sm" variant="ghost" title="Delete" onClick={() => setDeleteRow(m)} className="text-destructive hover:text-destructive">
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -325,6 +409,91 @@ function MembersList() {
           </table>
         </div>
       </Card>
+
+      {/* Edit Member dialog */}
+      <Dialog open={!!editRow} onOpenChange={(o) => !o && setEditRow(null)}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit Member</DialogTitle>
+            <DialogDescription>Update the member's personal details. Membership history is managed separately.</DialogDescription>
+          </DialogHeader>
+          {editRow && (
+            <div className="space-y-3">
+              <div className="flex items-center gap-4">
+                {editRow.photo_url ? (
+                  <img src={editRow.photo_url} alt="" className="w-16 h-16 rounded-full object-cover border border-primary/30" />
+                ) : (
+                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center font-bold text-xl">{editRow.full_name.charAt(0)}</div>
+                )}
+                <div>
+                  <Label className="mb-1 block">Member Photo</Label>
+                  <Input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => e.target.files?.[0] && editUploadPhoto(e.target.files[0])}
+                  />
+                </div>
+              </div>
+              <div><Label>Full Name *</Label><Input value={editForm.full_name} onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>Phone</Label><Input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} /></div>
+                <div><Label>Date of Birth</Label><Input type="date" value={editForm.date_of_birth} onChange={(e) => setEditForm({ ...editForm, date_of_birth: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Gender</Label>
+                  <Select value={editForm.gender} onValueChange={(v) => setEditForm({ ...editForm, gender: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div><Label>Emergency Contact</Label><Input placeholder="Name / phone" value={editForm.emergency_contact} onChange={(e) => setEditForm({ ...editForm, emergency_contact: e.target.value })} /></div>
+              </div>
+              <div><Label>Address</Label><Input value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} /></div>
+              <div><Label>Notes</Label><Textarea value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} /></div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditRow(null)} disabled={editSave.isPending}>Cancel</Button>
+            <Button
+              className="volt-glow"
+              disabled={!editForm.full_name || editSave.isPending}
+              onClick={() => editSave.mutate()}
+            >
+              {editSave.isPending ? "Saving…" : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Member confirmation */}
+      <AlertDialog open={!!deleteRow} onOpenChange={(o) => !o && setDeleteRow(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete this member?
+              {deleteRow ? ` (${deleteRow.full_name})` : ""} This will also remove their
+              attendance records, payments, membership history and profile photo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteMember.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMember.isPending}
+              onClick={(e) => { e.preventDefault(); deleteMember.mutate(); }}
+            >
+              {deleteMember.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

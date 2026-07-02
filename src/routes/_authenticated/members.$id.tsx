@@ -11,10 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate, fmtDateTime, currency, addDays, todayISO, getMembershipStatus, statusToneClass } from "@/lib/format";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { deleteMemberWithAssets, updateMemberProfile } from "@/lib/member-actions";
 
 export const Route = createFileRoute("/_authenticated/members/$id")({
   head: () => ({ meta: [{ title: "Member — VOLT" }] }),
@@ -76,33 +81,42 @@ function MemberDetail() {
     }
   }, [member]);
 
-  const [edit, setEdit] = useState({ full_name: "", email: "", phone: "", address: "", notes: "", active: true, trainer_id: "" });
+  const [edit, setEdit] = useState({
+    full_name: "", phone: "", address: "", date_of_birth: "", gender: "",
+    emergency_contact: "", notes: "",
+  });
+  const [deleteOpen, setDeleteOpen] = useState(false);
   useEffect(() => {
     if (member) setEdit({
-      full_name: member.full_name, email: member.email ?? "", phone: member.phone ?? "",
-      address: member.address ?? "", notes: member.notes ?? "", active: member.active,
-      trainer_id: member.trainer_id ?? "",
+      full_name: member.full_name,
+      phone: member.phone ?? "",
+      address: member.address ?? "",
+      date_of_birth: member.date_of_birth ?? "",
+      gender: member.gender ?? "",
+      emergency_contact: (member as { emergency_contact?: string | null }).emergency_contact ?? "",
+      notes: member.notes ?? "",
     });
   }, [member]);
 
   const save = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("members").update({
-        ...edit,
-        trainer_id: edit.trainer_id || null,
-      }).eq("id", id);
-      if (error) throw error;
+    mutationFn: () => updateMemberProfile(id, edit),
+    onSuccess: () => {
+      toast.success("Member updated");
+      setEditing(false);
+      qc.invalidateQueries({ queryKey: ["member", id] });
+      qc.invalidateQueries({ queryKey: ["members"] });
     },
-    onSuccess: () => { toast.success("Saved"); setEditing(false); qc.invalidateQueries({ queryKey: ["member", id] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const del = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("members").delete().eq("id", id);
-      if (error) throw error;
+    mutationFn: () => deleteMemberWithAssets(id),
+    onSuccess: () => {
+      toast.success("Member deleted");
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+      navigate({ to: "/members" });
     },
-    onSuccess: () => { toast.success("Deleted"); navigate({ to: "/members" }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -197,12 +211,34 @@ function MemberDetail() {
           <>
             <Link to="/members"><Button variant="outline"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button></Link>
             <Button variant="outline" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</Button>
-            <Button variant="destructive" onClick={() => confirm("Delete this member?") && del.mutate()}>
-              <Trash2 className="w-4 h-4" />
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="w-4 h-4 mr-1" /> Delete
             </Button>
           </>
         }
       />
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete this member? This also removes their
+              attendance records, payments, membership history and profile photo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={del.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={del.isPending}
+              onClick={(e) => { e.preventDefault(); del.mutate(); }}
+            >
+              {del.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="grid md:grid-cols-3 gap-6">
         <Card className="p-5">
           <div className="flex flex-col items-center">
@@ -227,20 +263,33 @@ function MemberDetail() {
           <div className="font-semibold mb-4">Profile</div>
           {editing ? (
             <div className="space-y-3">
-              <div><Label>Full name</Label><Input value={edit.full_name} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></div>
+              <div><Label>Full name *</Label><Input value={edit.full_name} onChange={(e) => setEdit({ ...edit, full_name: e.target.value })} /></div>
               <div className="grid grid-cols-2 gap-3">
-                <div><Label>Email</Label><Input value={edit.email} onChange={(e) => setEdit({ ...edit, email: e.target.value })} /></div>
                 <div><Label>Phone</Label><Input value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></div>
+                <div><Label>Date of Birth</Label><Input type="date" value={edit.date_of_birth} onChange={(e) => setEdit({ ...edit, date_of_birth: e.target.value })} /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>Gender</Label>
+                  <Select value={edit.gender} onValueChange={(v) => setEdit({ ...edit, gender: v })}>
+                    <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div><Label>Emergency Contact</Label><Input value={edit.emergency_contact} onChange={(e) => setEdit({ ...edit, emergency_contact: e.target.value })} placeholder="Name / phone" /></div>
               </div>
               <div><Label>Address</Label><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></div>
               <div><Label>Notes</Label><Textarea value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
-              <div><Label>Active</Label>
-                <Select value={edit.active ? "1" : "0"} onValueChange={(v) => setEdit({ ...edit, active: v === "1" })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent><SelectItem value="1">Active</SelectItem><SelectItem value="0">Inactive</SelectItem></SelectContent>
-                </Select>
+              <div className="flex gap-2">
+                <Button className="volt-glow" onClick={() => save.mutate()} disabled={save.isPending || !edit.full_name}>
+                  {save.isPending ? "Saving…" : "Save changes"}
+                </Button>
+                <Button variant="outline" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</Button>
               </div>
-              <Button className="volt-glow" onClick={() => save.mutate()} disabled={save.isPending}>Save</Button>
             </div>
           ) : (
             <dl className="grid grid-cols-2 gap-3 text-sm">
@@ -248,6 +297,7 @@ function MemberDetail() {
               <div><dt className="text-muted-foreground">Phone</dt><dd>{member.phone ?? "—"}</dd></div>
               <div><dt className="text-muted-foreground">Gender</dt><dd>{member.gender ?? "—"}</dd></div>
               <div><dt className="text-muted-foreground">DOB</dt><dd>{fmtDate(member.date_of_birth)}</dd></div>
+              <div className="col-span-2"><dt className="text-muted-foreground">Emergency Contact</dt><dd>{(member as { emergency_contact?: string | null }).emergency_contact ?? "—"}</dd></div>
               <div className="col-span-2"><dt className="text-muted-foreground">Address</dt><dd>{member.address ?? "—"}</dd></div>
               <div className="col-span-2"><dt className="text-muted-foreground">Notes</dt><dd>{member.notes ?? "—"}</dd></div>
             </dl>

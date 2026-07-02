@@ -59,6 +59,7 @@ export type Database = {
           created_at: string
           date_of_birth: string | null
           email: string | null
+          emergency_contact: string | null
           full_name: string
           gender: string | null
           id: string
@@ -76,6 +77,7 @@ export type Database = {
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
+          emergency_contact?: string | null
           full_name: string
           gender?: string | null
           id?: string
@@ -93,6 +95,7 @@ export type Database = {
           created_at?: string
           date_of_birth?: string | null
           email?: string | null
+          emergency_contact?: string | null
           full_name?: string
           gender?: string | null
           id?: string
