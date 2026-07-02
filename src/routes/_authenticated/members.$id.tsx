@@ -11,10 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate, fmtDateTime, currency, addDays, todayISO, getMembershipStatus, statusToneClass } from "@/lib/format";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { deleteMemberWithAssets, updateMemberProfile } from "@/lib/member-actions";
 
 export const Route = createFileRoute("/_authenticated/members/$id")({
   head: () => ({ meta: [{ title: "Member — VOLT" }] }),
