@@ -8,6 +8,7 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -77,21 +78,26 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "VOLT — Premium Gym Management ERP" },
+      { name: "description", content: "VOLT is a premium gym management ERP: members, memberships, QR attendance, payments, inventory and reports." },
+      { name: "theme-color", content: "#E50914" },
+      { property: "og:title", content: "VOLT — Premium Gym Management ERP" },
+      { property: "og:description", content: "Members, memberships, QR attendance, payments, inventory and reports — one premium console." },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
+      { name: "twitter:card", content: "summary" },
+      { name: "twitter:title", content: "VOLT — Premium Gym Management ERP" },
+      { name: "twitter:description", content: "Members, memberships, QR attendance, payments, inventory and reports — one premium console." },
+      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/848e00b4-ef9e-4c41-8487-3904fc481c28/id-preview-9b15dfbe--3b0152d5-4f18-4a25-94dc-e69905fd429f.lovable.app-1782883300591.png" },
+      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/848e00b4-ef9e-4c41-8487-3904fc481c28/id-preview-9b15dfbe--3b0152d5-4f18-4a25-94dc-e69905fd429f.lovable.app-1782883300591.png" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", type: "image/png", href: "/icon-512.png" },
+      { rel: "apple-touch-icon", href: "/icon-512.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -102,12 +108,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>
       <body>
         {children}
+        <Toaster position="top-right" theme="dark" />
         <Scripts />
       </body>
     </html>
