@@ -255,42 +255,132 @@ function MemberDetail() {
         </Card>
       </div>
 
+      <Card className="p-5 mt-6 relative overflow-hidden">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center">
+              <Zap className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <div className="font-semibold text-lg">Current Membership</div>
+              <div className="text-xs text-muted-foreground">Active plan status and expiration</div>
+            </div>
+          </div>
+          <Dialog open={renewOpen} onOpenChange={setRenewOpen}>
+            <DialogTrigger asChild>
+              <Button size="lg" className="volt-glow text-base h-12 px-6">
+                <RefreshCw className="w-5 h-5 mr-2" /> Renew Membership
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+              <DialogHeader>
+                <DialogTitle>Renew Membership</DialogTitle>
+                <DialogDescription>The previous membership is preserved in history.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3">
+                <div>
+                  <Label>Membership Plan *</Label>
+                  <Select value={newMembership.plan_id} onValueChange={(v) => setNewMembership({ ...newMembership, plan_id: v })}>
+                    <SelectTrigger><SelectValue placeholder="Choose a plan" /></SelectTrigger>
+                    <SelectContent>
+                      {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} — {currency(p.price)} ({p.duration_days}d)</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <Label>Duration</Label>
+                    <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                      {renewPlan ? `${renewPlan.duration_days} days` : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Start Date</Label>
+                    <Input type="date" value={newMembership.start_date} onChange={(e) => setNewMembership({ ...newMembership, start_date: e.target.value })} />
+                  </div>
+                  <div>
+                    <Label>Expires</Label>
+                    <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                      {renewEnd ? fmtDate(renewEnd) : "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button
+                  className="volt-glow"
+                  disabled={!newMembership.plan_id || addMembership.isPending}
+                  onClick={() => addMembership.mutate()}
+                >
+                  {addMembership.isPending ? "Renewing…" : "Confirm Renewal"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {current ? (
+          <div className="grid md:grid-cols-4 gap-4">
+            <div>
+              <div className="text-xs text-muted-foreground">Plan</div>
+              <div className="font-semibold text-lg">{currentPlan?.name ?? "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Duration</div>
+              <div className="font-semibold text-lg">{currentDur ? `${currentDur} days` : "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Remaining</div>
+              <div className="font-semibold text-lg">
+                {currentInfo.expired ? "0 days" : `${currentInfo.daysLeft} days`}
+              </div>
+              <div className="mt-2 h-1.5 w-full rounded-full bg-muted overflow-hidden">
+                <div className={`h-full ${barColor}`} style={{ width: `${currentInfo.expired ? 100 : currentPct}%` }} />
+              </div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground">Expires</div>
+              <div className="font-semibold text-lg">{fmtDate(current.end_date)}</div>
+              <Badge className={`mt-2 border ${statusToneClass[currentInfo.tone]}`} variant="outline">{currentInfo.label}</Badge>
+            </div>
+          </div>
+        ) : (
+          <div className="text-sm text-muted-foreground">No membership yet. Use "Renew Membership" to start one.</div>
+        )}
+      </Card>
+
       <Card className="p-5 mt-6">
-        <div className="flex items-center justify-between mb-4">
-          <div className="font-semibold">Memberships</div>
-        </div>
-        <div className="flex flex-wrap gap-3 mb-4">
-          <Select value={newMembership.plan_id} onValueChange={(v) => setNewMembership({ ...newMembership, plan_id: v })}>
-            <SelectTrigger className="w-56"><SelectValue placeholder="Choose plan" /></SelectTrigger>
-            <SelectContent>
-              {plans.map((p) => <SelectItem key={p.id} value={p.id}>{p.name} — {currency(p.price)} ({p.duration_days}d)</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Input type="date" className="w-44" value={newMembership.start_date} onChange={(e) => setNewMembership({ ...newMembership, start_date: e.target.value })} />
-          <Button onClick={() => addMembership.mutate()} className="volt-glow" disabled={addMembership.isPending}>Add / Renew</Button>
-        </div>
+        <div className="font-semibold mb-4">Membership History</div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-muted-foreground"><tr><th className="p-2">Plan</th><th className="p-2">Start</th><th className="p-2">End</th><th className="p-2">Status</th><th className="p-2">Paid</th><th></th></tr></thead>
+            <thead className="text-left text-muted-foreground">
+              <tr><th className="p-2">Plan</th><th className="p-2">Start</th><th className="p-2">End</th><th className="p-2">Status</th><th className="p-2">Paid</th><th></th></tr>
+            </thead>
             <tbody>
-              {memberships.map((m) => (
-                <tr key={m.id} className="border-t border-border">
-                  <td className="p-2">{(m.membership_plans as unknown as { name: string } | null)?.name}</td>
-                  <td className="p-2">{fmtDate(m.start_date)}</td>
-                  <td className="p-2">{fmtDate(m.end_date)}</td>
-                  <td className="p-2"><Badge variant={m.status === "active" ? "default" : "secondary"}>{m.status}</Badge></td>
-                  <td className="p-2">{currency(m.price_paid)}</td>
-                  <td className="p-2 text-right">
-                    <Button size="sm" variant="outline" onClick={() => freeze.mutate({ id: m.id, status: m.status, frozen_at: m.frozen_at })}>
-                      {m.status === "frozen" ? "Unfreeze" : "Freeze"}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
+              {memberships.length === 0 && <tr><td colSpan={6} className="p-3 text-muted-foreground">No history yet</td></tr>}
+              {memberships.map((m) => {
+                const plan = m.membership_plans as unknown as { name: string } | null;
+                const info = getMembershipStatus(m.end_date, m.status);
+                return (
+                  <tr key={m.id} className="border-t border-border">
+                    <td className="p-2">{plan?.name ?? "—"}</td>
+                    <td className="p-2">{fmtDate(m.start_date)}</td>
+                    <td className="p-2">{fmtDate(m.end_date)}</td>
+                    <td className="p-2"><Badge className={`border ${statusToneClass[info.tone]}`} variant="outline">{info.label}</Badge></td>
+                    <td className="p-2">{currency(m.price_paid)}</td>
+                    <td className="p-2 text-right">
+                      <Button size="sm" variant="outline" onClick={() => freeze.mutate({ id: m.id, status: m.status, frozen_at: m.frozen_at })}>
+                        {m.status === "frozen" ? "Unfreeze" : "Freeze"}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </Card>
+
 
       <div className="grid md:grid-cols-2 gap-6 mt-6">
         <Card className="p-5">
