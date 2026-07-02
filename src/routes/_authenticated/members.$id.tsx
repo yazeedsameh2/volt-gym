@@ -211,12 +211,34 @@ function MemberDetail() {
           <>
             <Link to="/members"><Button variant="outline"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button></Link>
             <Button variant="outline" onClick={() => setEditing(!editing)}>{editing ? "Cancel" : "Edit"}</Button>
-            <Button variant="destructive" onClick={() => confirm("Delete this member?") && del.mutate()}>
-              <Trash2 className="w-4 h-4" />
+            <Button variant="destructive" onClick={() => setDeleteOpen(true)}>
+              <Trash2 className="w-4 h-4 mr-1" /> Delete
             </Button>
           </>
         }
       />
+
+      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete member</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete this member? This also removes their
+              attendance records, payments, membership history and profile photo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={del.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={del.isPending}
+              onClick={(e) => { e.preventDefault(); del.mutate(); }}
+            >
+              {del.isPending ? "Deleting…" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="grid md:grid-cols-3 gap-6">
         <Card className="p-5">
           <div className="flex flex-col items-center">
