@@ -81,33 +81,42 @@ function MemberDetail() {
     }
   }, [member]);
 
-  const [edit, setEdit] = useState({ full_name: "", email: "", phone: "", address: "", notes: "", active: true, trainer_id: "" });
+  const [edit, setEdit] = useState({
+    full_name: "", phone: "", address: "", date_of_birth: "", gender: "",
+    emergency_contact: "", notes: "",
+  });
+  const [deleteOpen, setDeleteOpen] = useState(false);
   useEffect(() => {
     if (member) setEdit({
-      full_name: member.full_name, email: member.email ?? "", phone: member.phone ?? "",
-      address: member.address ?? "", notes: member.notes ?? "", active: member.active,
-      trainer_id: member.trainer_id ?? "",
+      full_name: member.full_name,
+      phone: member.phone ?? "",
+      address: member.address ?? "",
+      date_of_birth: member.date_of_birth ?? "",
+      gender: member.gender ?? "",
+      emergency_contact: (member as { emergency_contact?: string | null }).emergency_contact ?? "",
+      notes: member.notes ?? "",
     });
   }, [member]);
 
   const save = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("members").update({
-        ...edit,
-        trainer_id: edit.trainer_id || null,
-      }).eq("id", id);
-      if (error) throw error;
+    mutationFn: () => updateMemberProfile(id, edit),
+    onSuccess: () => {
+      toast.success("Member updated");
+      setEditing(false);
+      qc.invalidateQueries({ queryKey: ["member", id] });
+      qc.invalidateQueries({ queryKey: ["members"] });
     },
-    onSuccess: () => { toast.success("Saved"); setEditing(false); qc.invalidateQueries({ queryKey: ["member", id] }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const del = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("members").delete().eq("id", id);
-      if (error) throw error;
+    mutationFn: () => deleteMemberWithAssets(id),
+    onSuccess: () => {
+      toast.success("Member deleted");
+      qc.invalidateQueries({ queryKey: ["members"] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+      navigate({ to: "/members" });
     },
-    onSuccess: () => { toast.success("Deleted"); navigate({ to: "/members" }); },
     onError: (e: Error) => toast.error(e.message),
   });
 
