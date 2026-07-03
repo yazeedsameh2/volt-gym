@@ -15,7 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate, fmtDateTime, currency, addDays, todayISO, getMembershipStatus, statusToneClass } from "@/lib/format";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
