@@ -1,16 +1,11 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AnimatePresence, motion } from "framer-motion";
-import { useLocation } from "@tanstack/react-router";
 
+// Kept as a pathless layout so existing child route files under /_authenticated/
+// continue to work. No authentication — this is a single-computer offline ERP.
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
-  beforeLoad: async () => {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth" });
-    return { user: data.user };
-  },
   component: Layout,
 });
 
