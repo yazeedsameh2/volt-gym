@@ -395,7 +395,7 @@ function MemberDetail() {
         </div>
 
         {current ? (
-          <div className="grid md:grid-cols-4 gap-4">
+          <div className="grid md:grid-cols-5 gap-4">
             <div>
               <div className="text-xs text-muted-foreground">Plan</div>
               <div className="font-semibold text-lg">{currentPlan?.name ?? "—"}</div>
@@ -403,6 +403,20 @@ function MemberDetail() {
             <div>
               <div className="text-xs text-muted-foreground">Duration</div>
               <div className="font-semibold text-lg">{currentDur ? `${currentDur} days` : "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
+                Start Date
+                <button
+                  type="button"
+                  onClick={() => setEditStartOpen(true)}
+                  className="text-primary/80 hover:text-primary inline-flex"
+                  title="Edit start date"
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="font-semibold text-lg">{fmtDate(current.start_date)}</div>
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Remaining</div>
