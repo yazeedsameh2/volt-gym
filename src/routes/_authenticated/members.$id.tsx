@@ -192,6 +192,31 @@ function MemberDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["member-memberships", id] }),
   });
 
+  const [editStartOpen, setEditStartOpen] = useState(false);
+  const [editStartDate, setEditStartDate] = useState<string>(todayISO());
+  useEffect(() => {
+    if (editStartOpen && current) setEditStartDate(current.start_date);
+  }, [editStartOpen, current]);
+  const editedEnd = current && currentPlan ? addDays(editStartDate, currentPlan.duration_days) : "";
+
+  const updateStart = useMutation({
+    mutationFn: async () => {
+      if (!current || !currentPlan) throw new Error("No active membership");
+      const end = addDays(editStartDate, currentPlan.duration_days);
+      const { error } = await supabase.from("memberships")
+        .update({ start_date: editStartDate, end_date: end })
+        .eq("id", current.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Membership start date updated");
+      setEditStartOpen(false);
+      qc.invalidateQueries({ queryKey: ["member-memberships", id] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const downloadQR = () => {
     if (!canvasRef.current) return;
     const link = document.createElement("a");
