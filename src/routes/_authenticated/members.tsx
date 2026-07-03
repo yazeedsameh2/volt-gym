@@ -378,6 +378,7 @@ function MembersList() {
                     <td className="p-3 text-muted-foreground">{m.phone ?? "—"}</td>
                     <td className="p-3">{planName}</td>
                     <td className="p-3 text-muted-foreground">{dur ? `${dur} days` : "—"}</td>
+                    <td className="p-3 text-muted-foreground">{latest?.start_date ? fmtDate(latest.start_date) : "—"}</td>
                     <td className="p-3 min-w-[160px]">
                       <div className="text-xs mb-1">
                         {info.expired ? "0 days" : `${info.daysLeft} day${info.daysLeft === 1 ? "" : "s"} left`}
