@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard,
@@ -10,10 +10,7 @@ import {
   BarChart3,
   Bell,
   Settings,
-  LogOut,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import { VoltLogo } from "@/components/volt-logo";
 
@@ -32,13 +29,6 @@ const items = [
 
 export function AppSidebar() {
   const location = useLocation();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-
-  const signOut = async () => {
-    await supabase.auth.signOut();
-    navigate({ to: "/auth", replace: true });
-  };
 
   return (
     <aside className="hidden md:flex flex-col w-64 bg-sidebar border-r border-sidebar-border h-screen sticky top-0">
@@ -74,16 +64,12 @@ export function AppSidebar() {
         })}
       </nav>
       <div className="p-3 border-t border-sidebar-border">
-        <div className="px-3 py-2 text-xs text-muted-foreground truncate">
-          {user?.email}
-          <div className="uppercase text-[10px] text-primary font-semibold tracking-wider">Owner</div>
+        <div className="px-3 py-2 text-xs text-muted-foreground">
+          <div className="font-medium text-sidebar-foreground">VOLT Gym ERP</div>
+          <div className="uppercase text-[10px] text-primary font-semibold tracking-wider mt-0.5">
+            Offline · Local install
+          </div>
         </div>
-        <button
-          onClick={signOut}
-          className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent text-sidebar-foreground transition-colors"
-        >
-          <LogOut className="w-4 h-4" /> Sign out
-        </button>
       </div>
     </aside>
   );
