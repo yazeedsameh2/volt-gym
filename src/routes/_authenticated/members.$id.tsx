@@ -438,6 +438,42 @@ function MemberDetail() {
         )}
       </Card>
 
+      <Dialog open={editStartOpen} onOpenChange={setEditStartOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Membership Start Date</DialogTitle>
+            <DialogDescription>
+              End date is recalculated automatically from the plan duration. History is preserved.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Duration</Label>
+              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                {currentDur ? `${currentDur} days` : "—"}
+              </div>
+            </div>
+            <div>
+              <Label>Start Date</Label>
+              <Input type="date" value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
+            </div>
+            <div>
+              <Label>New Expiry</Label>
+              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                {editedEnd ? fmtDate(editedEnd) : "—"}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditStartOpen(false)} disabled={updateStart.isPending}>Cancel</Button>
+            <Button className="volt-glow" disabled={!editStartDate || updateStart.isPending || !currentPlan} onClick={() => updateStart.mutate()}>
+              {updateStart.isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+
       <Card className="p-5 mt-6">
         <div className="font-semibold mb-4">Membership History</div>
         <div className="overflow-x-auto">
