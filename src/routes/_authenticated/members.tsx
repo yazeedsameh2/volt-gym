@@ -347,6 +347,7 @@ function MembersList() {
                 <th className="p-3">Phone</th>
                 <th className="p-3">Current Plan</th>
                 <th className="p-3">Duration</th>
+                <th className="p-3">Start</th>
                 <th className="p-3">Remaining</th>
                 <th className="p-3">Expires</th>
                 <th className="p-3">Status</th>
@@ -354,8 +355,8 @@ function MembersList() {
               </tr>
             </thead>
             <tbody>
-              {isLoading && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
-              {!isLoading && rows.length === 0 && <tr><td colSpan={9} className="p-6 text-center text-muted-foreground">No members found</td></tr>}
+              {isLoading && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">Loading…</td></tr>}
+              {!isLoading && rows.length === 0 && <tr><td colSpan={10} className="p-6 text-center text-muted-foreground">No members found</td></tr>}
               {rows.map(({ m, latest, info }) => {
                 const planName = latest?.membership_plans?.name ?? "—";
                 const dur = latest?.membership_plans?.duration_days ?? 0;
@@ -377,6 +378,7 @@ function MembersList() {
                     <td className="p-3 text-muted-foreground">{m.phone ?? "—"}</td>
                     <td className="p-3">{planName}</td>
                     <td className="p-3 text-muted-foreground">{dur ? `${dur} days` : "—"}</td>
+                    <td className="p-3 text-muted-foreground">{latest?.start_date ? fmtDate(latest.start_date) : "—"}</td>
                     <td className="p-3 min-w-[160px]">
                       <div className="text-xs mb-1">
                         {info.expired ? "0 days" : `${info.daysLeft} day${info.daysLeft === 1 ? "" : "s"} left`}

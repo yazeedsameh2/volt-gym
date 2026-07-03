@@ -15,7 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, Upload, Trash2, Zap, RefreshCw, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate, fmtDateTime, currency, addDays, todayISO, getMembershipStatus, statusToneClass } from "@/lib/format";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -190,6 +190,31 @@ function MemberDetail() {
       }
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["member-memberships", id] }),
+  });
+
+  const [editStartOpen, setEditStartOpen] = useState(false);
+  const [editStartDate, setEditStartDate] = useState<string>(todayISO());
+  useEffect(() => {
+    if (editStartOpen && current) setEditStartDate(current.start_date);
+  }, [editStartOpen, current]);
+  const editedEnd = current && currentPlan ? addDays(editStartDate, currentPlan.duration_days) : "";
+
+  const updateStart = useMutation({
+    mutationFn: async () => {
+      if (!current || !currentPlan) throw new Error("No active membership");
+      const end = addDays(editStartDate, currentPlan.duration_days);
+      const { error } = await supabase.from("memberships")
+        .update({ start_date: editStartDate, end_date: end })
+        .eq("id", current.id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Membership start date updated");
+      setEditStartOpen(false);
+      qc.invalidateQueries({ queryKey: ["member-memberships", id] });
+      qc.invalidateQueries({ queryKey: ["memberships-latest"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const downloadQR = () => {
@@ -370,7 +395,7 @@ function MemberDetail() {
         </div>
 
         {current ? (
-          <div className="grid md:grid-cols-4 gap-4">
+          <div className="grid md:grid-cols-5 gap-4">
             <div>
               <div className="text-xs text-muted-foreground">Plan</div>
               <div className="font-semibold text-lg">{currentPlan?.name ?? "—"}</div>
@@ -378,6 +403,20 @@ function MemberDetail() {
             <div>
               <div className="text-xs text-muted-foreground">Duration</div>
               <div className="font-semibold text-lg">{currentDur ? `${currentDur} days` : "—"}</div>
+            </div>
+            <div>
+              <div className="text-xs text-muted-foreground flex items-center gap-1">
+                Start Date
+                <button
+                  type="button"
+                  onClick={() => setEditStartOpen(true)}
+                  className="text-primary/80 hover:text-primary inline-flex"
+                  title="Edit start date"
+                >
+                  <Pencil className="w-3 h-3" />
+                </button>
+              </div>
+              <div className="font-semibold text-lg">{fmtDate(current.start_date)}</div>
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Remaining</div>
@@ -398,6 +437,42 @@ function MemberDetail() {
           <div className="text-sm text-muted-foreground">No membership yet. Use "Renew Membership" to start one.</div>
         )}
       </Card>
+
+      <Dialog open={editStartOpen} onOpenChange={setEditStartOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Membership Start Date</DialogTitle>
+            <DialogDescription>
+              End date is recalculated automatically from the plan duration. History is preserved.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <Label>Duration</Label>
+              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                {currentDur ? `${currentDur} days` : "—"}
+              </div>
+            </div>
+            <div>
+              <Label>Start Date</Label>
+              <Input type="date" value={editStartDate} onChange={(e) => setEditStartDate(e.target.value)} />
+            </div>
+            <div>
+              <Label>New Expiry</Label>
+              <div className="mt-1 h-9 flex items-center px-3 rounded-md border border-input bg-muted/40 text-sm">
+                {editedEnd ? fmtDate(editedEnd) : "—"}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditStartOpen(false)} disabled={updateStart.isPending}>Cancel</Button>
+            <Button className="volt-glow" disabled={!editStartDate || updateStart.isPending || !currentPlan} onClick={() => updateStart.mutate()}>
+              {updateStart.isPending ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
 
       <Card className="p-5 mt-6">
         <div className="font-semibold mb-4">Membership History</div>
